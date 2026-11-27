@@ -1,0 +1,18 @@
+---
+# Utilisateur créé à l'installation d'Ubuntu sur chaque VM
+ansible_user: abdou
+
+# Versions
+k8s_version: "1.35"              # dépôt pkgs.k8s.io (version mineure)
+calico_version: "v3.31.5"
+
+# Réseau du cluster
+pod_network_cidr: "10.244.0.0/16"   # ne doit PAS chevaucher le réseau des VMs
+service_cidr: "10.96.0.0/12"
+node_network_cidr: "192.168.80.0/24"  # réseau des VMs (pour la détection d'IP Calico)
+
+# Clé publique poussée par bootstrap-ssh.yml
+ssh_public_key_file: "~/.ssh/id_ed25519.pub"
+
+# Récupérer admin.conf sur l'hôte WSL pour utiliser kubectl depuis WSL
+fetch_kubeconfig: true

@@ -1,0 +1,39 @@
+---
+- name: Préparer tous les nœuds (OS + containerd + paquets Kubernetes)
+  hosts: k8s_cluster
+  roles:
+    - common
+    - containerd
+    - kubernetes
+
+- name: Initialiser le master (kubeadm init + Calico)
+  hosts: master
+  roles:
+    - master
+
+- name: Joindre les workers au cluster
+  hosts: workers
+  roles:
+    - worker
+
+- name: Vérifier le cluster
+  hosts: master
+  become: false
+  tasks:
+    - name: Attendre que tous les nœuds soient Ready
+      ansible.builtin.command: kubectl wait --for=condition=Ready nodes --all --timeout=300s
+      changed_when: false
+
+    - name: Étiqueter les workers
+      ansible.builtin.command: "kubectl label node {{ item }} node-role.kubernetes.io/worker= --overwrite"
+      loop: "{{ groups['workers'] }}"
+      changed_when: false
+
+    - name: Lister les nœuds
+      ansible.builtin.command: kubectl get nodes -o wide
+      register: nodes
+      changed_when: false
+
+    - name: Afficher les nœuds
+      ansible.builtin.debug:
+        var: nodes.stdout_lines

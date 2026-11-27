@@ -1,0 +1,89 @@
+---
+- name: Le cluster est-il déjà initialisé ?
+  ansible.builtin.stat:
+    path: /etc/kubernetes/admin.conf
+  register: master_admin_conf
+
+- name: Copier la configuration kubeadm
+  ansible.builtin.template:
+    src: kubeadm-config.yaml.j2
+    dest: /root/kubeadm-config.yaml
+    mode: "0600"
+
+- name: Kubeadm init
+  ansible.builtin.command: kubeadm init --config /root/kubeadm-config.yaml
+  when: not master_admin_conf.stat.exists
+  register: master_kubeadm_init
+  changed_when: true
+
+- name: Sauvegarder la sortie de kubeadm init
+  ansible.builtin.copy:
+    dest: /root/kubeadm-init.log
+    content: "{{ master_kubeadm_init.stdout }}"
+    mode: "0600"
+  when: master_kubeadm_init is changed  # noqa: no-handler
+
+- name: Dossier .kube de {{ ansible_user }}
+  ansible.builtin.file:
+    path: "/home/{{ ansible_user }}/.kube"
+    state: directory
+    owner: "{{ ansible_user }}"
+    group: "{{ ansible_user }}"
+    mode: "0700"
+
+- name: Copier le kubeconfig pour {{ ansible_user }}
+  ansible.builtin.copy:
+    src: /etc/kubernetes/admin.conf
+    dest: "/home/{{ ansible_user }}/.kube/config"
+    remote_src: true
+    owner: "{{ ansible_user }}"
+    group: "{{ ansible_user }}"
+    mode: "0600"
+
+- name: Récupérer admin.conf sur l'hôte WSL (artifacts/admin.conf)
+  ansible.builtin.fetch:
+    src: /etc/kubernetes/admin.conf
+    dest: "{{ playbook_dir }}/../artifacts/admin.conf"
+    flat: true
+  when: fetch_kubeconfig | bool
+
+- name: Télécharger le manifeste Calico {{ calico_version }}
+  ansible.builtin.get_url:
+    url: "https://raw.githubusercontent.com/projectcalico/calico/{{ calico_version }}/manifests/calico.yaml"
+    dest: "/home/{{ ansible_user }}/calico.yaml"
+    owner: "{{ ansible_user }}"
+    mode: "0644"
+
+- name: Régler le CIDR des pods dans Calico
+  ansible.builtin.replace:
+    path: "/home/{{ ansible_user }}/calico.yaml"
+    regexp: '# - name: CALICO_IPV4POOL_CIDR\n(\s+)#   value: ".*"'
+    replace: '- name: CALICO_IPV4POOL_CIDR\n\1  value: "{{ pod_network_cidr }}"'
+
+- name: Installer Calico
+  ansible.builtin.command: kubectl apply -f /home/{{ ansible_user }}/calico.yaml
+  become: false
+  register: master_calico_apply
+  changed_when: "'created' in master_calico_apply.stdout or 'configured' in master_calico_apply.stdout"
+
+- name: Calico utilise l'IP du réseau des VMs
+  ansible.builtin.command: >
+    kubectl set env daemonset/calico-node -n kube-system
+    IP_AUTODETECTION_METHOD=cidr={{ node_network_cidr }}
+  become: false
+  register: master_calico_env
+  changed_when: "'updated' in master_calico_env.stdout"
+
+- name: Attendre que le master soit Ready
+  ansible.builtin.command: kubectl wait --for=condition=Ready node/{{ inventory_hostname }} --timeout=300s
+  become: false
+  changed_when: false
+
+- name: Générer la commande de join
+  ansible.builtin.command: kubeadm token create --print-join-command
+  register: master_join_cmd
+  changed_when: false
+
+- name: Mémoriser la commande de join pour les workers
+  ansible.builtin.set_fact:
+    master_join_command: "{{ master_join_cmd.stdout }}"

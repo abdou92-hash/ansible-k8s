@@ -1,0 +1,58 @@
+---
+- name: Dossier des clés APT
+  ansible.builtin.file:
+    path: /etc/apt/keyrings
+    state: directory
+    mode: "0755"
+
+- name: Clé GPG du dépôt Docker (fournit containerd.io)
+  ansible.builtin.get_url:
+    url: https://download.docker.com/linux/ubuntu/gpg
+    dest: /etc/apt/keyrings/docker.asc
+    mode: "0644"
+
+- name: Dépôt Docker
+  ansible.builtin.apt_repository:
+    repo: "deb [arch=amd64 signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu {{ ansible_distribution_release }} stable"
+    filename: docker
+    state: present
+
+- name: Installer containerd
+  ansible.builtin.apt:
+    name: containerd.io
+    state: present
+    update_cache: true
+
+- name: Générer la config par défaut de containerd
+  ansible.builtin.command: containerd config default
+  register: containerd_default_cfg
+  changed_when: false
+
+- name: Écrire config.toml avec SystemdCgroup = true
+  ansible.builtin.copy:
+    dest: /etc/containerd/config.toml
+    content: "{{ containerd_default_cfg.stdout | regex_replace('SystemdCgroup = false', 'SystemdCgroup = true') }}\n"
+    mode: "0644"
+  notify: Redémarrer containerd
+
+- name: Vérifier que SystemdCgroup est activé
+  ansible.builtin.command: grep -q "SystemdCgroup = true" /etc/containerd/config.toml
+  changed_when: false
+
+- name: Configurer crictl
+  ansible.builtin.copy:
+    dest: /etc/crictl.yaml
+    content: |
+      runtime-endpoint: unix:///run/containerd/containerd.sock
+      image-endpoint: unix:///run/containerd/containerd.sock
+      timeout: 10
+    mode: "0644"
+
+- name: Activer containerd
+  ansible.builtin.systemd:
+    name: containerd
+    enabled: true
+    state: started
+
+- name: Appliquer la config maintenant
+  ansible.builtin.meta: flush_handlers

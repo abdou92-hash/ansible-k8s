@@ -1,0 +1,19 @@
+---
+# 1er lancement : pousse la clé SSH et active sudo sans mot de passe.
+# ansible-playbook playbooks/bootstrap-ssh.yml -k -K
+- name: Bootstrap SSH et sudo
+  hosts: k8s_cluster
+  gather_facts: false
+  tasks:
+    - name: Ajouter la clé publique de l'hôte WSL
+      ansible.posix.authorized_key:
+        user: "{{ ansible_user }}"
+        key: "{{ lookup('file', ssh_public_key_file) }}"
+        state: present
+
+    - name: Autoriser sudo sans mot de passe pour {{ ansible_user }}
+      ansible.builtin.copy:
+        dest: "/etc/sudoers.d/{{ ansible_user }}"
+        content: "{{ ansible_user }} ALL=(ALL) NOPASSWD:ALL\n"
+        mode: "0440"
+        validate: "visudo -cf %s"

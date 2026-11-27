@@ -1,0 +1,21 @@
+---
+# Remet les nœuds à zéro (pour recommencer l'installation)
+- name: Reset du cluster
+  hosts: k8s_cluster
+  tasks:
+    - name: Kubeadm reset
+      ansible.builtin.command: kubeadm reset -f
+      changed_when: true
+      failed_when: false
+
+    - name: Supprimer la config CNI et kubeconfig
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: absent
+      loop:
+        - /etc/cni/net.d
+        - "/home/{{ ansible_user }}/.kube"
+
+    - name: Vider les règles iptables
+      ansible.builtin.shell: iptables -F && iptables -t nat -F && iptables -t mangle -F && iptables -X
+      changed_when: true

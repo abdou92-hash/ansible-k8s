@@ -1,0 +1,10 @@
+---
+- name: Le worker a-t-il déjà rejoint le cluster ?
+  ansible.builtin.stat:
+    path: /etc/kubernetes/kubelet.conf
+  register: worker_kubelet_conf
+
+- name: Kubeadm join
+  ansible.builtin.command: "{{ hostvars[groups['master'][0]]['master_join_command'] }} --node-name {{ inventory_hostname }}"
+  when: not worker_kubelet_conf.stat.exists
+  changed_when: true
