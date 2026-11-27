@@ -5,11 +5,11 @@ Installation : **kubeadm** · CRI : **containerd** · CNI : **Calico**
 
 ## Architecture
 
-| Nœud | Rôle | vCPU | RAM | Disque | IP (exemple) |
+| Nœud | Rôle | vCPU | RAM | Disque (/) | IP |
 |---|---|---|---|---|---|
-| k8s-master | Control plane | 2 | 4 Go | 20 Go | 192.168.80.10 |
-| k8s-worker1 | Worker | 2 | 2 Go | 20 Go | 192.168.80.11 |
-| k8s-worker2 | Worker | 2 | 2 Go | 20 Go | 192.168.80.12 |
+| k8s-master | Control plane | 2 | 4 Go | 10 Go | 192.168.80.10 |
+| k8s-worker1 | Worker | 2 | 2 Go | 10 Go | 192.168.80.11 |
+| k8s-worker2 | Worker | 2 | 2 Go | 10 Go | 192.168.80.12 |
 
 Réseau des pods (Calico) : `10.244.0.0/16` · Réseau des services : `10.96.0.0/12`
 
@@ -18,8 +18,9 @@ Réseau des pods (Calico) : `10.244.0.0/16` · Réseau des services : `10.96.0.0
 ```
 ansible-k8s/
 ├── ansible.cfg
-├── inventory/hosts.ini          # IP des 3 VMs
-├── group_vars/all.yml           # versions, CIDR, utilisateur
+├── inventory/
+│   ├── hosts.ini                # IP des 3 VMs
+│   └── group_vars/all.yml       # versions, CIDR, utilisateur
 ├── playbooks/
 │   ├── bootstrap-ssh.yml        # pousse la clé SSH + sudo sans mot de passe
 │   ├── site.yml                 # installe tout le cluster
@@ -40,7 +41,7 @@ ansible-k8s/
 1. Dans *Edit > Virtual Network Editor*, note le sous-réseau de **VMnet8 (NAT)** et sa passerelle (souvent `.2`).
 2. Crée 3 VMs Ubuntu Server 26.04 avec les ressources du tableau, carte réseau en **NAT**.
 3. Pendant l'installation :
-   - nom d'utilisateur : `abdou` (sinon change `ansible_user` dans `group_vars/all.yml` et `remote_user` dans `ansible.cfg`)
+   - nom d'utilisateur : `abdou` (sinon change `ansible_user` dans `inventory/group_vars/all.yml` et `remote_user` dans `ansible.cfg`)
    - coche **Install OpenSSH server**
    - IP fixe (exemple `/etc/netplan/50-cloud-init.yaml`, interface à adapter avec `ip a`) :
 
@@ -76,7 +77,7 @@ Vérifie que WSL voit les VMs : `ping 192.168.80.10`
 ### 3. Adapter la configuration
 
 - `inventory/hosts.ini` : IP réelles des VMs
-- `group_vars/all.yml` : `node_network_cidr` = sous-réseau VMnet8
+- `inventory/group_vars/all.yml` : `node_network_cidr` = sous-réseau VMnet8
 
 ### 4. Créer la paire de clés et l'ajouter aux VMs
 
@@ -131,4 +132,4 @@ ansible-playbook playbooks/site.yml
 
 ## Versions
 
-Définies dans `group_vars/all.yml` : Kubernetes `1.35` (dépôt pkgs.k8s.io), Calico `v3.31.5`, containerd depuis le dépôt Docker (`containerd.io`).
+Définies dans `inventory/group_vars/all.yml` : Kubernetes `1.35` (dépôt pkgs.k8s.io), Calico `v3.31.5`, containerd depuis le dépôt Docker (`containerd.io`).
